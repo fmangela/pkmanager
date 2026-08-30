@@ -5,6 +5,7 @@ using Npgsql;
 using PKHeX.Core;
 using PkManager.Server.Helpers;
 using PkManager.Server.Models.Response;
+using PkManager.Server.Services; // ResourceEngine（P0 复用）
 
 namespace PkManager.Server.Controllers;
 
@@ -18,11 +19,7 @@ public class ResourceController : LocalizedControllerBase
     private readonly ILanguageResolver _langResolver;
     private readonly IPkhexStringProvider _pkhexStrings;
 
-    // Cache: species ID → valid ability IDs
-    private static readonly ConcurrentDictionary<(ushort Species, byte Form, byte Gen), int[]> _abilityCache = new();
-    // Cache: species ID → valid move IDs per generation/version context
-    private static readonly ConcurrentDictionary<(ushort Species, byte Form, byte Gen, GameVersion Version), int[]> _learnsetCache = new();
-
+    // Cache: species ID → valid ability IDs（已移至 ResourceEngine，P0 复用）
     // 37 个球种 item ID（与 PKHeX GameStrings.cs:54 Items_Ball 一致）
     private static readonly int[] BallItemIds =
     {
@@ -251,22 +248,8 @@ public class ResourceController : LocalizedControllerBase
         if (_userContext.UserId == null)
             return UnauthorizedMessage<List<ResourceItem>>();
 
-        var strings = _pkhexStrings.GetStrings(ResolveLang(lang));
-        var gameVersions = new[]
-        {
-            0, 1, 2, 3, 4, 5, 7, 8, 10, 11, 12,
-            20, 21, 22, 23, 24, 25, 26, 27, 30, 31, 32, 33,
-        };
-        var games = gameVersions
-            .Select(id => new ResourceItem
-            {
-                Id = id,
-                Name = id >= 0 && id < strings.gamelist.Length && !string.IsNullOrWhiteSpace(strings.gamelist[id])
-                    ? strings.gamelist[id]
-                    : id == 0 ? "Unknown" : $"Version {id}",
-            })
-            .ToList();
-
+        // P0 复用：ResourceEngine.GetGameList（原内联逻辑提取，行为不变）
+        var games = ResourceEngine.GetGameList(_pkhexStrings, ResolveLang(lang));
         return Ok(ApiResponse<List<ResourceItem>>.Ok(games));
     }
 
@@ -303,7 +286,7 @@ public class ResourceController : LocalizedControllerBase
 
         try
         {
-            var abilities = GetValidAbilities((ushort)speciesId, (byte)Math.Max(0, form), generation);
+            var abilities = ResourceEngine.GetValidAbilities((ushort)speciesId, (byte)Math.Max(0, form), generation);
             var strings = _pkhexStrings.GetStrings(ResolveLang(lang));
 
             // 槽位标签: 0=特性1, 1=特性2, 2=隐藏特性
@@ -345,7 +328,7 @@ public class ResourceController : LocalizedControllerBase
 
         try
         {
-            var moveIds = GetLearnableMoves((ushort)speciesId, (byte)Math.Max(0, form), generation, gameVersion);
+            var moveIds = ResourceEngine.GetLearnableMoves((ushort)speciesId, (byte)Math.Max(0, form), generation, gameVersion);
             var strings = _pkhexStrings.GetStrings(ResolveLang(lang));
 
             var items = new List<ResourceItem>();
@@ -375,7 +358,7 @@ public class ResourceController : LocalizedControllerBase
 
         try
         {
-            var pi = GetPersonalInfo((ushort)speciesId, (byte)Math.Max(0, form), generation);
+            var pi = ResourceEngine.GetPersonalInfo((ushort)speciesId, (byte)Math.Max(0, form), generation);
             var growth = pi.EXPGrowth;
             var table = Experience.GetTable(growth).ToArray();
             return Ok(ApiResponse<object>.Ok(new
@@ -394,186 +377,10 @@ public class ResourceController : LocalizedControllerBase
         }
     }
 
-    // ── 辅助方法 ──────────────────────────────────────
-
-    private static int[] GetValidAbilities(ushort species, byte form, int generation)
-    {
-        var gen = (byte)Math.Clamp(generation, 1, 9);
-        var key = (species, form, gen);
-        if (_abilityCache.TryGetValue(key, out var cached))
-            return cached;
-
-        try
-        {
-            var pi = GetPersonalInfo(species, form, generation);
-            var count = pi.AbilityCount;
-            var abilities = new int[count];
-            for (int i = 0; i < count; i++)
-                abilities[i] = pi.GetAbilityAtIndex(i);
-
-            _abilityCache[key] = abilities;
-            return abilities;
-        }
-        catch
-        {
-            return new[] { 0 };
-        }
-    }
-
-    private static int[] GetLearnableMoves(ushort species, byte form, int generation, int? gameVersion)
-    {
-        var gen = (byte)Math.Clamp(generation, 1, 9);
-        var version = ResolveLearnSourceVersion(generation, gameVersion);
-        var key = (species, form, gen, version);
-        if (_learnsetCache.TryGetValue(key, out var cached))
-            return cached;
-
-        try
-        {
-            var learnSource = GameData.GetLearnSource(version);
-            var moveSet = new HashSet<int>();
-
-            foreach (var move in learnSource.GetLearnset(species, form).GetAllMoves())
-                if (move > 0)
-                    moveSet.Add(move);
-
-            foreach (var move in learnSource.GetEggMoves(species, form))
-                if (move > 0)
-                    moveSet.Add(move);
-
-            var blank = EntityBlank.GetBlank((byte)Math.Clamp(generation, 1, 9));
-            blank.Species = species;
-            blank.Form = form;
-            blank.CurrentLevel = 100;
-            blank.Version = version;
-
-            var flags = new bool[Math.Max(1001, blank.MaxMoveID + 1)];
-            var evo = new EvoCriteria
-            {
-                Species = species,
-                Form = form,
-                LevelMin = 1,
-                LevelMax = 100,
-                LevelUpRequired = 0,
-                Method = EvolutionType.None,
-            };
-            learnSource.GetAllMoves(flags, blank, evo, MoveSourceType.All);
-            for (int i = 1; i < flags.Length; i++)
-            {
-                if (flags[i])
-                    moveSet.Add(i);
-            }
-
-            var result = moveSet.OrderBy(x => x).ToArray();
-            _learnsetCache[key] = result;
-            return result;
-        }
-        catch
-        {
-            return Array.Empty<int>();
-        }
-    }
-
-    private static PersonalInfo GetPersonalInfo(ushort species, byte form, int generation) => generation switch
-    {
-        <= 1 => PersonalTable.Y.GetFormEntry(species, form),
-        2 => PersonalTable.C.GetFormEntry(species, form),
-        3 => PersonalTable.E.GetFormEntry(species, form),
-        4 => PersonalTable.HGSS.GetFormEntry(species, form),
-        5 => PersonalTable.B2W2.GetFormEntry(species, form),
-        6 => PersonalTable.AO.GetFormEntry(species, form),
-        7 => PersonalTable.USUM.GetFormEntry(species, form),
-        8 => PersonalTable.SWSH.GetFormEntry(species, form),
-        9 => PersonalTable.SV.GetFormEntry(species, form),
-        _ => PersonalTable.USUM.GetFormEntry(species, form),
-    };
-
-    private static GameVersion GetRepresentativeVersion(int generation) => generation switch
-    {
-        <= 1 => GameVersion.YW,
-        2 => GameVersion.C,
-        3 => GameVersion.E,
-        4 => GameVersion.HGSS,
-        5 => GameVersion.B2W2,
-        6 => GameVersion.ORAS,
-        7 => GameVersion.USUM,
-        8 => GameVersion.SWSH,
-        9 => GameVersion.SV,
-        _ => GameVersion.USUM,
-    };
-
-    private static GameVersion ResolveLearnSourceVersion(int generation, int? gameVersion)
-    {
-        if (!gameVersion.HasValue)
-            return GetRepresentativeVersion(generation);
-
-        var version = NormalizeLearnSourceVersion((GameVersion)gameVersion.Value);
-        return GetVersionGeneration(version) == Math.Clamp(generation, 1, 9)
-            ? version
-            : GetRepresentativeVersion(generation);
-    }
-
-    private static GameVersion NormalizeLearnSourceVersion(GameVersion version) => version switch
-    {
-        GameVersion.RD or GameVersion.GN or GameVersion.BU => GameVersion.RB,
-        GameVersion.GD or GameVersion.SI => GameVersion.GS,
-        GameVersion.S or GameVersion.R => GameVersion.RS,
-        GameVersion.FR or GameVersion.LG => GameVersion.FRLG,
-        GameVersion.D or GameVersion.P => GameVersion.DP,
-        GameVersion.HG or GameVersion.SS => GameVersion.HGSS,
-        GameVersion.W or GameVersion.B => GameVersion.BW,
-        GameVersion.W2 or GameVersion.B2 => GameVersion.B2W2,
-        GameVersion.X or GameVersion.Y => GameVersion.XY,
-        GameVersion.OR or GameVersion.AS => GameVersion.ORAS,
-        GameVersion.SN or GameVersion.MN => GameVersion.SM,
-        GameVersion.US or GameVersion.UM => GameVersion.USUM,
-        GameVersion.GP or GameVersion.GE => GameVersion.GG,
-        GameVersion.SW or GameVersion.SH => GameVersion.SWSH,
-        GameVersion.BD or GameVersion.SP => GameVersion.BDSP,
-        GameVersion.SL or GameVersion.VL => GameVersion.SV,
-        _ => version,
-    };
-
-    private static int GetVersionGeneration(GameVersion version) => version switch
-    {
-        GameVersion.RD or GameVersion.GN or GameVersion.BU or GameVersion.YW
-            or GameVersion.RB or GameVersion.RBY or GameVersion.Gen1 => 1,
-        GameVersion.GD or GameVersion.SI or GameVersion.C
-            or GameVersion.GS or GameVersion.GSC or GameVersion.Gen2 => 2,
-        GameVersion.S or GameVersion.R or GameVersion.E or GameVersion.FR or GameVersion.LG
-            or GameVersion.RS or GameVersion.RSE or GameVersion.FRLG or GameVersion.RSBOX
-            or GameVersion.COLO or GameVersion.XD or GameVersion.CXD or GameVersion.BATREV
-            or GameVersion.Gen3 => 3,
-        GameVersion.D or GameVersion.P or GameVersion.Pt or GameVersion.HG or GameVersion.SS
-            or GameVersion.DP or GameVersion.DPPt or GameVersion.HGSS or GameVersion.Gen4 => 4,
-        GameVersion.W or GameVersion.B or GameVersion.W2 or GameVersion.B2
-            or GameVersion.BW or GameVersion.B2W2 or GameVersion.Gen5 => 5,
-        GameVersion.X or GameVersion.Y or GameVersion.OR or GameVersion.AS
-            or GameVersion.XY or GameVersion.ORASDEMO or GameVersion.ORAS or GameVersion.Gen6 => 6,
-        GameVersion.SN or GameVersion.MN or GameVersion.US or GameVersion.UM
-            or GameVersion.SM or GameVersion.USUM or GameVersion.GO
-            or GameVersion.GP or GameVersion.GE or GameVersion.GG
-            or GameVersion.Gen7 or GameVersion.Gen7b => 7,
-        GameVersion.SW or GameVersion.SH or GameVersion.SWSH
-            or GameVersion.PLA or GameVersion.BD or GameVersion.SP or GameVersion.BDSP
-            or GameVersion.Gen8 => 8,
-        GameVersion.SL or GameVersion.VL or GameVersion.SV
-            or GameVersion.ZA or GameVersion.CP or GameVersion.Gen9 => 9,
-        _ => 0,
-    };
-
-    private static EntityContext GetEntityContext(int generation) => generation switch
-    {
-        1 => EntityContext.Gen1,
-        2 => EntityContext.Gen2,
-        3 => EntityContext.Gen3,
-        4 => EntityContext.Gen4,
-        5 => EntityContext.Gen5,
-        6 => EntityContext.Gen6,
-        7 => EntityContext.Gen7,
-        8 => EntityContext.Gen8,
-        _ => EntityContext.Gen9
-    };
+    // ── 辅助方法（已提取至 Services/ResourceEngine.cs，P0 复用，行为不变）──
+    // 原 GetValidAbilities / GetLearnableMoves / GetPersonalInfo / GetRepresentativeVersion /
+    // ResolveLearnSourceVersion / NormalizeLearnSourceVersion / GetVersionGeneration / GetEntityContext
+    // 已移至 Services/ResourceEngine.cs
 }
 
 public class ResourceItem

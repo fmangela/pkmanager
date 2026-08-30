@@ -1,0 +1,292 @@
+// ============================================================
+// pkmanager Prisma schema 草案（Phase 1 落地用）
+// 源: docs/migration-db-snapshot.sql（15 表，活库 pg_dump 导出，2026-08-29）
+// 状态: 设计稿 —— 待 Phase 1 create-next-app 后放入 web/prisma/schema.prisma
+// 注意: GIN 索引与部分索引由迁移 SQL 补加（见文件尾 NOTES）
+// ============================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── 用户账号表 ──────────────────────────────────────────────
+model User {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  username      String    @unique @db.VarChar(50)
+  email         String    @unique @db.VarChar(255)
+  passwordHash  String    @map("password_hash") @db.VarChar(255)
+  avatarUrl     String?   @map("avatar_url") @db.VarChar(500)
+  preferredLang String    @default("zh-Hans") @map("preferred_lang") @db.VarChar(10)
+  isActive      Boolean   @default(true) @map("is_active")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  bankPokemon   BankPokemon[]
+  saveFiles     SaveFile[]
+  refreshTokens RefreshToken[]
+  settings      UserSetting[]
+
+  @@index([username])
+  @@index([email])
+  @@map("users")
+}
+
+// ── 用户银行（宝可梦云存储）────────────────────────────────
+model BankPokemon {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  species       Int
+  speciesName   String    @map("species_name") @db.VarChar(100)
+  nickname      String?   @db.VarChar(50)
+  level         Int       @default(1)
+  nature        Int?
+  natureName    String?   @map("nature_name") @db.VarChar(50)
+  ability       Int?
+  abilityName   String?   @map("ability_name") @db.VarChar(100)
+  generation    Int
+  gameVersion   Int?      @map("game_version")
+  isShiny       Boolean   @default(false) @map("is_shiny")
+  isEgg         Boolean   @default(false) @map("is_egg")
+  isValid       Boolean   @default(true) @map("is_valid")
+  pokemonJson   Json      @map("pokemon_json") @db.JsonB
+  pkmDataBase64 String?   @map("pkm_data_base64")
+  source        String?   @db.VarChar(50)
+  sourceSaveId  String?   @map("source_save_id") @db.Uuid
+  sortOrder     Int       @default(0) @map("sort_order")
+  notes         String?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sourceSave    SaveFile? @relation(fields: [sourceSaveId], references: [id], onDelete: SetNull)
+  boxRefs       SaveBoxPokemon[]
+
+  @@index([userId])
+  @@index([userId, species])
+  @@index([userId, generation])
+  // 部分索引 (user_id, is_shiny) WHERE is_shiny=TRUE → 手工 SQL（见 NOTES）
+  // GIN 索引 (pokemon_json) 见 NOTES
+  @@map("bank_pokemon")
+}
+
+// ── 存档文件表 ─────────────────────────────────────────────
+model SaveFile {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  filename       String   @db.VarChar(255)
+  fileSize       BigInt   @map("file_size")
+  generation     Int
+  gameVersion    Int?     @map("game_version")
+  trainerName    String?  @map("trainer_name") @db.VarChar(50)
+  trainerId      Int?     @map("trainer_id")
+  secretId       Int?     @map("secret_id")
+  playTime       Int      @default(0) @map("play_time")
+  boxCount       Int      @map("box_count")
+  pokemonCount   Int      @default(0) @map("pokemon_count")
+  isValidSave    Boolean  @default(true) @map("is_valid_save")
+  rawSaveData    Bytes    @map("raw_save_data") @db.ByteA // 决策待定: bytea vs 文件系统 (§12-2)
+  savePath       String?  @map("save_path") // 未版本化列（手工 DDL）: 规范文件系统路径（备份/写盘用）
+  isModified     Boolean  @default(false) @map("is_modified")
+  lastAccessedAt DateTime? @map("last_accessed_at") @db.Timestamptz(6)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  boxPokemon     SaveBoxPokemon[]
+  bankFrom       BankPokemon[]
+  backups        SaveBackup[]
+  saveStates     EmulatorSaveState[]
+
+  @@index([userId])
+  @@index([userId, generation])
+  @@map("save_files")
+}
+
+// ── 存档备份表（未版本化，手工 DDL）────────────────────────
+model SaveBackup {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  saveFileId   String   @map("save_file_id") @db.Uuid
+  rawSaveData  Bytes    @map("raw_save_data") @db.ByteA
+  label        String?
+  backupPath   String?  @map("backup_path")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  saveFile     SaveFile @relation(fields: [saveFileId], references: [id], onDelete: Cascade)
+
+  @@index([saveFileId])
+  @@map("save_backups")
+}
+
+// ── ROM 文件表（未版本化，手工 DDL）────────────────────────
+model RomFile {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  gameId      String   @map("game_id")
+  displayName String   @map("display_name")
+  generation  Int      @default(3)
+  romData     Bytes    @map("rom_data") @db.ByteA
+  fileSize    BigInt   @default(0) @map("file_size")
+  localPath   String?  @map("local_path")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // 活库唯一约束 game_id（唯一 ROM 标识）
+  @@unique([gameId])
+  @@map("rom_files")
+}
+
+// ── 模拟器即时存档表（未版本化，手工 DDL）──────────────────
+model EmulatorSaveState {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  saveFileId  String   @map("save_file_id") @db.Uuid
+  slot        Int      @default(1)
+  stateData   Bytes    @map("state_data") @db.ByteA
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  saveFile    SaveFile @relation(fields: [saveFileId], references: [id], onDelete: Cascade)
+
+  // 活库唯一约束 (save_file_id, slot)（savestate POST 用 ON CONFLICT upsert，必须有）
+  @@unique([saveFileId, slot])
+  // 注：活库无独立 save_file_id 索引（唯一约束已覆盖 (save_file_id, slot) 前缀查询）
+  @@map("emulator_save_states")
+}
+
+// ── 存档箱子宝可梦（展开存储便于拖拽）──────────────────────
+model SaveBoxPokemon {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  saveFileId   String    @map("save_file_id") @db.Uuid
+  boxIndex     Int       @map("box_index")
+  slotIndex    Int       @map("slot_index")
+  isEmpty      Boolean   @default(true) @map("is_empty")
+  species      Int?
+  speciesName  String?   @map("species_name") @db.VarChar(100)
+  level        Int?
+  isShiny      Boolean?  @map("is_shiny")
+  isEgg        Boolean?  @map("is_egg")
+  pokemonJson  Json?     @map("pokemon_json") @db.JsonB
+  sourceBankId String?   @map("source_bank_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  saveFile    SaveFile    @relation(fields: [saveFileId], references: [id], onDelete: Cascade)
+  sourceBank  BankPokemon? @relation(fields: [sourceBankId], references: [id], onDelete: SetNull)
+
+  @@unique([saveFileId, boxIndex, slotIndex])
+  @@index([saveFileId, boxIndex])
+  @@index([saveFileId]) // 活库 idx_box_save_id
+  // ⚠ 死表标记（2026-08-29 发现）：全仓库无任何 .cs 写入该表，420 行数据为历史遗留
+  //（"存档架构简化"重构前的展开存储，现以 raw_save_data 字节为唯一真源）。
+  // 保留于 schema 以匹配活库；退役/清理归 Phase 4 决策。
+  // GIN 索引 (pokemon_json) 见 NOTES
+  @@map("save_box_pokemon")
+}
+
+// ── 用户设置 (key-value, 按设备隔离) ───────────────────────
+model UserSetting {
+  userId    String   @map("user_id") @db.Uuid
+  deviceId  String   @map("device_id") @db.Uuid
+  key       String   @db.VarChar(64)
+  value     String
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, deviceId, key])
+  @@index([userId, deviceId])
+  @@map("user_settings")
+}
+
+// ── Refresh Token（服务端化, 支持多设备/登出撤销）──────────
+model RefreshToken {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  deviceId    String    @map("device_id") @db.Uuid
+  tokenHash   String    @map("token_hash")
+  jti         String    @db.Uuid
+  issuedAt    DateTime  @default(now()) @map("issued_at") @db.Timestamptz(6)
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(6)
+  lastUsedAt  DateTime? @map("last_used_at") @db.Timestamptz(6)
+  deviceLabel String?   @map("device_label")
+  userAgent   String?   @map("user_agent")
+
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // 三个部分索引（WHERE revoked_at IS NULL）→ 手工 SQL（见 NOTES）
+  @@map("refresh_tokens")
+}
+
+// ── 静态数据缓存: 资源名称表（只读, 10 语言）────────────────
+// 种子: scripts/seed-static-data.sh → 迁移为 prisma seed
+model ResourceSpecies {
+  id   Int    @db.Integer
+  lang String @default("zh-Hans") @db.VarChar(10)
+  name String @db.VarChar(64)
+
+  @@id([id, lang])
+  @@map("res_species")
+}
+
+model ResourceMove {
+  id   Int    @db.Integer
+  lang String @default("zh-Hans") @db.VarChar(10)
+  name String @db.VarChar(64)
+
+  @@id([id, lang])
+  @@map("res_moves")
+}
+
+model ResourceAbility {
+  id   Int    @db.Integer
+  lang String @default("zh-Hans") @db.VarChar(10)
+  name String @db.VarChar(64)
+
+  @@id([id, lang])
+  @@map("res_abilities")
+}
+
+model ResourceNature {
+  id   Int    @db.Integer
+  lang String @default("zh-Hans") @db.VarChar(10)
+  name String @db.VarChar(16)
+
+  @@id([id, lang])
+  @@map("res_natures")
+}
+
+model ResourceItem {
+  id   Int    @db.Integer
+  lang String @default("zh-Hans") @db.VarChar(10)
+  name String @db.VarChar(128)
+
+  @@id([id, lang])
+  @@map("res_items")
+}
+
+// ── 配信 Wonder Card（二进制本体入库）───────────────────────
+model WonderCard {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  cardId      Int       @map("card_id")
+  gameVersion String    @map("game_version") @db.VarChar(20)
+  title       String
+  description String?
+  speciesId   Int?      @map("species_id")
+  itemId      Int?      @map("item_id")
+  language    String    @db.VarChar(10)
+  cardType    String    @map("card_type") @db.VarChar(10)
+  rawData     Bytes     @map("raw_data") @db.ByteA
+  filePath    String?   @map("file_path")
+  releaseDate DateTime? @map("release_date") @db.Date
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([cardId, gameVersion, language, cardType])
+  @@index([gameVersion])
+  @@index([language])
+  // 部分索引 (species_id) WHERE species_id IS NOT NULL → 手工 SQL（见 NOTES）
+  @@map("wonder_cards")
+}
+
+// ============================================================

@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <!-- PKHeX.Core 引擎（本地 NuGet，源构建） -->
+  <ItemGroup>
+    <PackageReference Include="PKHeX.Core" Version="26.5.5" />
+  </ItemGroup>
+
+  <!-- 复用 PkManager.Server 的纯引擎源码（零修改搬移，见 docs/SIDECAR-EXTRACTION.md §1.1） -->
+  <ItemGroup>
+    <Compile Include="../PkManager.Server/Services/ParseService.cs" Link="Services/ParseService.cs" />
+    <Compile Include="../PkManager.Server/Services/PokemonEditService.cs" Link="Services/PokemonEditService.cs" />
+    <Compile Include="../PkManager.Server/Services/LegalizationService.cs" Link="Services/LegalizationService.cs" />
+    <Compile Include="../PkManager.Server/Services/EvolutionService.cs" Link="Services/EvolutionService.cs" />
+    <Compile Include="../PkManager.Server/Services/LegalityCacheService.cs" Link="Services/LegalityCacheService.cs" />
+    <Compile Include="../PkManager.Server/Services/SaveFileEngine.cs" Link="Services/SaveFileEngine.cs" />
+    <Compile Include="../PkManager.Server/Services/ResourceEngine.cs" Link="Services/ResourceEngine.cs" />
+    <Compile Include="../PkManager.Server/Services/MysteryGiftEngine.cs" Link="Services/MysteryGiftEngine.cs" />
+    <Compile Include="../PkManager.Server/Services/BusinessException.cs" Link="Services/BusinessException.cs" />
+  </ItemGroup>
+
+  <!-- 引擎辅助 + 本地化（无 web/DB 依赖的部分） -->
+  <ItemGroup>
+    <Compile Include="../PkManager.Server/Helpers/IPkhexStringProvider.cs" Link="Helpers/IPkhexStringProvider.cs" />
+    <Compile Include="../PkManager.Server/Helpers/PkhexStringProvider.cs" Link="Helpers/PkhexStringProvider.cs" />
+    <Compile Include="../PkManager.Server/Helpers/IGeoDataProvider.cs" Link="Helpers/IGeoDataProvider.cs" />
+    <Compile Include="../PkManager.Server/Helpers/GeoDataProvider.cs" Link="Helpers/GeoDataProvider.cs" />
+    <Compile Include="../PkManager.Server/Helpers/GameVersionNormalizer.cs" Link="Helpers/GameVersionNormalizer.cs" />
+    <Compile Include="../PkManager.Server/Helpers/PkhexSaveAdapters.cs" Link="Helpers/PkhexSaveAdapters.cs" />
+    <Compile Include="../PkManager.Server/Helpers/ILanguageResolver.cs" Link="Helpers/ILanguageResolver.cs" />
+    <Compile Include="../PkManager.Server/Helpers/LanguageResolver.cs" Link="Helpers/LanguageResolver.cs" />
+    <Compile Include="../PkManager.Server/Localization/IBackendMessageLocalizer.cs" Link="Localization/IBackendMessageLocalizer.cs" />
+    <Compile Include="../PkManager.Server/Localization/JsonMessageLocalizer.cs" Link="Localization/JsonMessageLocalizer.cs" />
+  </ItemGroup>
+
+  <!-- DTO 模型（纯 POCO） -->
+  <ItemGroup>
+    <Compile Include="../PkManager.Server/Models/Entity/*.cs" Link="Models/Entity/%(Filename)%(Extension)" />
+    <Compile Include="../PkManager.Server/Models/Request/*.cs" Link="Models/Request/%(Filename)%(Extension)" />
+    <Compile Include="../PkManager.Server/Models/Response/*.cs" Link="Models/Response/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- 本地化资源（Messages.{lang}.json）随输出复制 -->
+  <ItemGroup>
+    <Content Include="../PkManager.Server/Resources/**" Link="Resources/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

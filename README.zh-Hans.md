@@ -66,7 +66,8 @@
 | **拖拽** | @dnd-kit |
 | **数据库** | PostgreSQL 14.23（本地部署，非 Docker） |
 | **数据访问** | Dapper + Npgsql（原生 SQL，snake_case → PascalCase 自动映射） |
-| **认证** | JWT Bearer（HMAC-SHA256）+ BCrypt 密码哈希 |
+| **认证** | NextAuth.js 4（Credentials + JWT 会话，scrypt 密码哈希；替代原自建 JWT） |
+| **动画** | Framer Motion（规范第一章二选一，已选定） |
 | **GBA 模拟器** | mGBA WASM（@thenick775/mgba-wasm） |
 | **NDS 模拟器** | melonDS WASM（Emscripten 5.0.7、SIMD + PThreads） |
 | **本地 NDS 模拟器** | DeSmuME（GPLv2，协议启动器调起） |

@@ -70,7 +70,8 @@ A full-stack web application for uploading, visualizing, editing, and managing s
 | **Drag & Drop** | @dnd-kit |
 | **Database** | PostgreSQL 14.23 (local, non-Docker) |
 | **Data Access** | Dapper + Npgsql (raw SQL, snake_case → PascalCase) |
-| **Auth** | JWT Bearer (HMAC-SHA256) + BCrypt password hashing |
+| **Auth** | NextAuth.js 4 (Credentials + JWT session, scrypt hashing) — replaced self-built JWT |
+| **Animation** | Framer Motion (single library per spec §1) |
 | **GBA Emulator** | mGBA WASM (@thenick775/mgba-wasm) |
 | **NDS Emulator** | melonDS WASM (Emscripten 5.0.7, SIMD + PThreads) |
 | **Local NDS Emulator** | DeSmuME (GPLv2, via protocol launcher) |

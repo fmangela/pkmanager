@@ -128,39 +128,15 @@ public class MysteryGiftService
             ?? throw BusinessException.FromKey("mysteryGift.cardNotFound", 404);
 
         var (sf, sav) = await _saveFileService.LoadSave(saveFileId, userId);
-        var storage = GetMysteryGiftStorage(sav)
-            ?? throw BusinessException.FromKey("mysteryGift.unsupportedVersion", 400);
 
-        // 校验版本兼容性 — XY 存档不能注入 ORAS 专属卡
-        var compatibleTags = GetCompatibleGameTags(sav);
-        if (!compatibleTags.Contains(card.GameVersion))
-            throw BusinessException.FromKey("mysteryGift.incompatibleGameVersion", 400, card.GameVersion);
-
-        // 直接从 wonder_cards.raw_data 列读取二进制本体（导入时已写入）
-        var bytes = card.RawData;
-        if (bytes is null || bytes.Length == 0)
-            throw BusinessException.FromKey("mysteryGift.fileMissing", 500);
-        var ext = "." + card.CardType.ToLowerInvariant();
-        var gift = MysteryGift.GetMysteryGift(bytes, ext)
-            ?? throw BusinessException.FromKey("mysteryGift.parseFailed", 500);
-
-        // 找空槽位
-        var targetSlot = slot ?? FindEmptySlot(storage);
-        if (targetSlot < 0)
-            throw BusinessException.FromKey("mysteryGift.noEmptySlot", 400);
-
-        storage.SetMysteryGift(targetSlot, gift);
-
-        // 标记"已接收"标志位 — 防止游戏内重复领取或卡片不显示
-        // MysteryBlock6/7 同时实现 IMysteryGiftStorage 和 IMysteryGiftFlags
-        if (sav is IMysteryGiftFlags flags)
-            flags.SetMysteryGiftReceivedFlag(gift.CardID, true);
+        // [P0] 引擎核心已提取至 MysteryGiftEngine（解析/版本兼容/空槽/写槽/已接收位）
+        var (targetSlot, dto) = MysteryGiftEngine.Inject(sav, card.RawData, card.CardType, card.GameVersion, slot, _pkhexStrings);
 
         await _saveFileService.WriteBackSave(sf, userId, sav);
 
         _logger.LogInformation("[Wonder] 注入 cardId={CardId} 到存档 {SaveFileId} 槽位 {Slot}",
             card.CardId, saveFileId, targetSlot);
-        return ToSlotDto(targetSlot, gift);
+        return dto;
     }
 
     /// <summary>
