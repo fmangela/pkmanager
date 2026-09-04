@@ -20,6 +20,8 @@ interface Pk {
   [k: string]: unknown;
   species?: number;
   species_name?: string | null;
+  form?: number;
+  form_name?: string | null;
   nickname?: string | null;
   gender?: number;
   nature?: number;
@@ -133,6 +135,12 @@ export function PkmEditDialog({
   const [htLang, setHtLang] = useState(String(p.handling_trainer_language ?? 0));
   const [affection, setAffection] = useState(String(p.affection ?? 0));
   const [favorite, setFavorite] = useState(!!p.is_favorite);
+  // 物种改选（老 MainTab 核心：搜索选物种；改后建议到其余 tab 调特性/能力并校验合法性）
+  const [speciesId, setSpeciesId] = useState(String(p.species ?? 0));
+  const [speciesQ, setSpeciesQ] = useState("");
+  const [speciesOpen, setSpeciesOpen] = useState(false);
+  const [form, setForm] = useState(String(p.form ?? 0));
+  const [spList, setSpList] = useState<CatalogEntry[]>([]);
   // 世代专属
   const [fateful, setFateful] = useState(!!p.fateful_encounter);
   const [hyper, setHyper] = useState<string[]>(Array.from({ length: 6 }, (_, i) => (p.hyper_train_flags?.[i] ? "1" : "0")));
@@ -163,6 +171,7 @@ export function PkmEditDialog({
     void getCatalogAction("natures", "zh-Hans").then(setNatures).catch(() => setLoadErr(true));
     void getCatalogAction("abilities", "zh-Hans").then(setAbilities).catch(() => setLoadErr(true));
     void getCatalogAction("moves", "zh-Hans").then(setMoves).catch(() => setLoadErr(true));
+    void getCatalogAction("species", "zh-Hans").then(setSpList).catch(() => setLoadErr(true));
     void getCatalogAction("items", "zh-Hans")
       .then((itemRows) => {
         setItems(itemRows);
@@ -174,6 +183,16 @@ export function PkmEditDialog({
   const natureName = useMemo(() => natures.find((n) => String(n.id) === nature)?.name ?? p.nature_name ?? "—", [natures, nature, p]);
   const ballName = useMemo(() => balls.find((b) => String(b.id) === ball)?.name ?? p.ball_name ?? "—", [balls, ball, p]);
   const abilityName = useMemo(() => abilities.find((a) => String(a.id) === ability)?.name ?? "", [abilities, ability]);
+  const speciesName = useMemo(
+    () => spList.find((s) => String(s.id) === speciesId)?.name ?? p.species_name ?? `#${p.species}`,
+    [spList, speciesId, p],
+  );
+  const filteredSpecies = useMemo(() => {
+    const q = speciesQ.trim().toLowerCase();
+    if (!q) return spList.slice(0, 40);
+    const hits = spList.filter((s) => s.name.toLowerCase().includes(q) || String(s.id) === q);
+    return hits.slice(0, 60);
+  }, [spList, speciesQ]);
   const moveName = (i: number) =>
     moves.find((mv) => String(mv.id) === moveIds[i])?.name ?? p.moves?.[i]?.move_name ?? "";
 
@@ -220,6 +239,9 @@ export function PkmEditDialog({
       if (Number(htLang) !== (p.handling_trainer_language ?? 0)) edits.handling_trainer_language = Number(htLang);
       if (Number(affection) !== (p.affection ?? 0)) edits.affection = Number(affection);
       if (favorite !== !!p.is_favorite) edits.is_favorite = favorite;
+      // 物种/形态
+      if (speciesId !== "" && Number(speciesId) !== p.species) edits.species = Number(speciesId);
+      if (form !== "" && Number(form) !== p.form) edits.form = Number(form);
       // 世代专属
       if (fateful !== !!p.fateful_encounter) edits.fateful_encounter = fateful;
       const curHyper = pad6((p.hyper_train_flags ?? []).map((f) => (f ? 1 : 0)));
@@ -281,6 +303,49 @@ export function PkmEditDialog({
 
           {/* ── 基本信息 ── */}
           <TabsContent value="main" className="grid gap-4 sm:grid-cols-2">
+            <div className="relative space-y-2 sm:col-span-2">
+              <Label>物种（当前：{speciesName} · #{speciesId || p.species}）</Label>
+              <Button type="button" variant="outline" className="w-full justify-between" onClick={() => setSpeciesOpen((o) => !o)}>
+                {speciesOpen ? "收起选择" : "更改物种…"}
+              </Button>
+              {speciesOpen && (
+                <div className="absolute z-20 mt-1 w-full rounded-md border bg-popover shadow-md">
+                  <Input
+                    autoFocus
+                    placeholder="输入中文名 / 编号搜索（如：皮卡丘 / 25）"
+                    value={speciesQ}
+                    onChange={(e) => setSpeciesQ(e.target.value)}
+                    className="rounded-b-none border-0 border-b"
+                  />
+                  <div className="max-h-56 overflow-y-auto p-1">
+                    {filteredSpecies.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        className="block w-full rounded px-2 py-1 text-left text-sm hover:bg-accent"
+                        onClick={() => {
+                          setSpeciesId(String(s.id));
+                          setSpeciesOpen(false);
+                          setSpeciesQ("");
+                        }}
+                      >
+                        <span className="text-muted-foreground">#{s.id}</span> {s.name}
+                      </button>
+                    ))}
+                    {filteredSpecies.length === 0 && (
+                      <p className="px-2 py-4 text-center text-xs text-muted-foreground">无匹配物种</p>
+                    )}
+                  </div>
+                </div>
+              )}
+              <p className="text-xs text-muted-foreground">
+                更改物种后请用「能力值/招式/特性」等 tab 配合调整；保存后可点弹窗「校验合法性」复核。
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="pkm-form">形态（{p.form_name ?? "默认"}，0=默认）</Label>
+              <Input id="pkm-form" type="number" min={0} value={form} onChange={(e) => setForm(e.target.value)} />
+            </div>
             <div className="space-y-2">
               <Label htmlFor="pkm-nick">昵称</Label>
               <Input id="pkm-nick" value={nickname} maxLength={12} onChange={(e) => setNickname(e.target.value)} />
