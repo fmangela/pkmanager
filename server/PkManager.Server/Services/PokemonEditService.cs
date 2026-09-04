@@ -77,6 +77,8 @@ public class PokemonEditService
     /// </summary>
     public void ApplyEditsToPkm(PKM pkm, PokemonEditRequest request)
     {
+        // [P1/P4] BL-8 修复：自动修复等无编辑快照场景传 null，须安全跳过（旧实现假设调用方总带快照）
+        if (request == null) return;
         var originalLevel = pkm.CurrentLevel;
         var originalExp = pkm.EXP;
         var growth = pkm.PersonalInfo.EXPGrowth;
