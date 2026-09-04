@@ -1,15 +1,14 @@
-import { useTranslations } from "next-intl";
+// [P4] 站点根路由：已登录 → /dashboard，未登录 → /login（替换迁移骨架占位页）
+import { redirect } from "@/i18n/navigation";
+import { requireUser } from "@/lib/actions/guard";
 
-// 迁移骨架首页（Phase 3 将替换为真实页面）
-export default function HomePage() {
-  const t = useTranslations("common");
-  return (
-    <main id="main-content" className="flex min-h-screen flex-col items-center justify-center gap-6 p-8">
-      <h1 className="text-4xl font-bold tracking-tight">PkManager</h1>
-      <p className="text-lg text-muted-foreground">{t("settings")}</p>
-      <p className="text-sm text-muted-foreground">
-        Next.js App Router migration skeleton — i18n: {t("save")} / {t("cancel")} / {t("upload")}
-      </p>
-    </main>
-  );
+export default async function HomePage({ params }: { params: Promise<{ locale: string }> }) {
+  const { locale } = await params;
+  let authed = true;
+  try {
+    await requireUser();
+  } catch {
+    authed = false;
+  }
+  redirect({ href: authed ? "/dashboard" : "/login", locale });
 }
