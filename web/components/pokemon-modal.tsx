@@ -4,8 +4,7 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "@/i18n/navigation";
-import { evolutions } from "@/lib/sidecar";
-import { validatePkmAction, evolvePkmAction, autoFixPkmAction, exportShowdownAction } from "@/app/actions/pokemon";
+import { evolutionsAction, validatePkmAction, evolvePkmAction, autoFixPkmAction, exportShowdownAction } from "@/app/actions/pokemon";
 import { getSpriteUrl } from "@/lib/sprites";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -53,7 +52,7 @@ export function PokemonModal({
   useEffect(() => {
     if (!pkmB64) return;
     let cancelled = false;
-    evolutions(pkmB64)
+    evolutionsAction(pkmB64)
       .then((d) => {
         if (!cancelled) setEvolveOptions((d as { options?: EvolveOption[] }).options ?? []);
       })

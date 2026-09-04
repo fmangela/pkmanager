@@ -2,6 +2,7 @@
 
 import {
   autoFixPkmAction as autoFixPkmActionImpl,
+  evolutionsAction as evolutionsActionImpl,
   evolvePkmAction as evolvePkmActionImpl,
   exportShowdownAction as exportShowdownActionImpl,
   importShowdownAction as importShowdownActionImpl,
@@ -10,6 +11,10 @@ import {
 
 export async function validatePkmAction(...args: Parameters<typeof validatePkmActionImpl>) {
   return validatePkmActionImpl(...args);
+}
+
+export async function evolutionsAction(...args: Parameters<typeof evolutionsActionImpl>) {
+  return evolutionsActionImpl(...args);
 }
 
 export async function exportShowdownAction(...args: Parameters<typeof exportShowdownActionImpl>) {

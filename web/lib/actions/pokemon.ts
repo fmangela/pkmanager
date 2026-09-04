@@ -6,7 +6,7 @@ import { updateTag } from "next/cache";
 import type { ActionResult } from "@/app/actions/types";
 import { requireUser, assertOwned, parse } from "@/lib/actions/guard";
 import { TAGS } from "@/lib/cache-tags";
-import { validatePkm, autoFix, evolve, showdownExport, applySave, legalizeShowdown } from "@/lib/sidecar";
+import { validatePkm, autoFix, evolve, showdownExport, evolutions, applySave, legalizeShowdown } from "@/lib/sidecar";
 import { getSaveFileWithBytes, updateSaveBytes } from "@/lib/data/saves";
 
 export type ActionState<T = unknown> = ActionResult<T>;
@@ -16,6 +16,13 @@ export async function validatePkmAction(pkmB64: string) {
   const userId = await requireUser();
   void userId;
   return validatePkm(pkmB64);
+}
+
+// ── 进化路径（只读查询：弹窗「进化」候选；禁止客户端直连 sidecar）──────
+export async function evolutionsAction(pkmB64: string) {
+  const userId = await requireUser();
+  void userId;
+  return evolutions(pkmB64);
 }
 
 // ── Showdown 导出 ────────────────────────────────────────
