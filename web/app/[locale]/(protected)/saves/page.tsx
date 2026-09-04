@@ -18,7 +18,17 @@ export default async function SavesPage({ params }: { params: Promise<{ locale: 
   const { locale } = await params;
   setRequestLocale(locale);
   const t = await getTranslations("pages");
+  const g = await getTranslations("games");
   const saves = await listSaves();
+
+  // [P4] 游戏版本号 → 游戏名（i18n games.version_display_*）；未知版本回退 Gen/vN 格式
+  const gameLabel = (generation: number, gameVersion: number | null): string => {
+    if (gameVersion != null) {
+      const key = `version_display_${gameVersion}`;
+      if (g.has(key)) return g(key);
+    }
+    return `Gen${generation}${gameVersion != null ? ` / v${gameVersion}` : ""}`;
+  };
 
   return (
     <div className="space-y-6">
@@ -55,8 +65,7 @@ export default async function SavesPage({ params }: { params: Promise<{ locale: 
                       </Link>
                     </TableCell>
                     <TableCell>
-                      Gen{s.generation}
-                      {s.gameVersion != null ? ` / v${s.gameVersion}` : ""}
+                      <span className="text-primary">{gameLabel(s.generation, s.gameVersion)}</span>
                     </TableCell>
                     <TableCell>{s.trainerName ?? "—"}</TableCell>
                     <TableCell>{s.pokemonCount}</TableCell>
