@@ -33,6 +33,10 @@ interface Pk {
   ball?: number;
   ball_name?: string | null;
   exp?: number;
+  i_vs?: number[];
+  e_vs?: number[];
+  base_stats?: number[];
+  calculated_stats?: number[];
   moves?: { move_id: number; move_name?: string }[];
 }
 
@@ -51,6 +55,8 @@ export function PkmEditDialog({
   const pkmB64 = (pokemon as { pkm_data_base64?: string }).pkm_data_base64;
   const curMoves = (p.moves ?? []).slice(0, 4).map((m) => m.move_id ?? 0);
   const pad4 = (a: number[]) => [...a, ...Array(Math.max(0, 4 - a.length)).fill(0)].slice(0, 4);
+  const pad6 = (a: number[]) => [...a, ...Array(Math.max(0, 6 - a.length)).fill(0)].slice(0, 6);
+  const STAT_NAMES = ["HP", "攻击", "防御", "特攻", "特防", "速度"];
 
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
@@ -73,6 +79,8 @@ export function PkmEditDialog({
   const [isEgg, setIsEgg] = useState(!!p.is_egg);
   const [exp, setExp] = useState(String(p.exp ?? 0));
   const [moveIds, setMoveIds] = useState<string[]>(pad4(curMoves).map(String));
+  const [ivs, setIvs] = useState<string[]>(pad6(p.i_vs ?? []).map(String));
+  const [evs, setEvs] = useState<string[]>(pad6(p.e_vs ?? []).map(String));
 
   useEffect(() => {
     void getCatalogAction("natures", "zh-Hans").then(setNatures).catch(() => setLoadErr(true));
@@ -109,6 +117,12 @@ export function PkmEditDialog({
       if (exp !== "" && Number(exp) !== p.exp) edits.exp = Number(exp);
       const newMoves = pad4(moveIds.map((m) => Number(m || 0)));
       if (JSON.stringify(newMoves) !== JSON.stringify(pad4(curMoves))) edits.moves = newMoves;
+      const curIvs = pad6(p.i_vs ?? []);
+      const curEvs = pad6(p.e_vs ?? []);
+      const newIvs = ivs.map((v) => Number(v || 0));
+      const newEvs = evs.map((v) => Number(v || 0));
+      if (JSON.stringify(newIvs) !== JSON.stringify(curIvs)) edits.i_vs = newIvs;
+      if (JSON.stringify(newEvs) !== JSON.stringify(curEvs)) edits.e_vs = newEvs;
 
       if (Object.keys(edits).length === 0) {
         setMsg({ kind: "err", text: "没有需要保存的改动" });
@@ -144,7 +158,7 @@ export function PkmEditDialog({
           <TabsList className="flex-wrap">
             <TabsTrigger value="main">基本信息</TabsTrigger>
             <TabsTrigger value="moves">招式</TabsTrigger>
-            <TabsTrigger value="stats" disabled>能力值</TabsTrigger>
+            <TabsTrigger value="stats">能力值</TabsTrigger>
             <TabsTrigger value="met" disabled>相遇</TabsTrigger>
             <TabsTrigger value="ot" disabled>训练家</TabsTrigger>
             <TabsTrigger value="gen" disabled>世代专属</TabsTrigger>
@@ -219,6 +233,49 @@ export function PkmEditDialog({
               <Label htmlFor="pkm-exp">经验值</Label>
               <Input id="pkm-exp" type="number" min={0} value={exp} onChange={(e) => setExp(e.target.value)} />
             </div>
+          </TabsContent>
+
+          {/* ── 能力值 ── */}
+          <TabsContent value="stats" className="space-y-3">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-xs text-muted-foreground">
+                    <th className="py-1 text-left">能力</th>
+                    <th className="py-1">个体值 IV（0-31）</th>
+                    <th className="py-1">努力值 EV（0-252）</th>
+                    <th className="py-1">基础</th>
+                    <th className="py-1">实际</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {STAT_NAMES.map((name, i) => (
+                    <tr key={name}>
+                      <td className="py-1">{name}</td>
+                      <td className="px-1">
+                        <Input
+                          type="number" min={0} max={31} className="mx-auto w-24 text-center"
+                          value={ivs[i] ?? "0"}
+                          onChange={(e) => setIvs((arr) => arr.map((v, j) => (j === i ? e.target.value : v)))}
+                        />
+                      </td>
+                      <td className="px-1">
+                        <Input
+                          type="number" min={0} max={252} className="mx-auto w-24 text-center"
+                          value={evs[i] ?? "0"}
+                          onChange={(e) => setEvs((arr) => arr.map((v, j) => (j === i ? e.target.value : v)))}
+                        />
+                      </td>
+                      <td className="px-1 text-center text-muted-foreground">{p.base_stats?.[i] ?? "—"}</td>
+                      <td className="px-1 text-center">{p.calculated_stats?.[i] ?? "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              个体值 0–31、努力值每项 0–252（合计建议 ≤510）；保存后实际能力会由引擎重算。
+            </p>
           </TabsContent>
 
           {/* ── 招式 ── */}
