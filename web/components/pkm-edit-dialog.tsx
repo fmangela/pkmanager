@@ -53,6 +53,23 @@ interface Pk {
   is_favorite?: boolean;
   tid?: number;
   sid?: number;
+  fateful_encounter?: boolean;
+  hyper_train_flags?: boolean[];
+  contest_cool?: number;
+  contest_beauty?: number;
+  contest_cute?: number;
+  contest_smart?: number;
+  contest_tough?: number;
+  contest_sheen?: number;
+  height_scalar?: number;
+  weight_scalar?: number;
+  scale?: number;
+  purification?: number | null;
+  shiny_leaf?: number | null;
+  poke_star_fame?: number | null;
+  combat_power?: number | null;
+  spirit?: number | null;
+  mood?: number | null;
   moves?: { move_id: number; move_name?: string }[];
 }
 
@@ -114,6 +131,28 @@ export function PkmEditDialog({
   const [htLang, setHtLang] = useState(String(p.handling_trainer_language ?? 0));
   const [affection, setAffection] = useState(String(p.affection ?? 0));
   const [favorite, setFavorite] = useState(!!p.is_favorite);
+  // 世代专属
+  const [fateful, setFateful] = useState(!!p.fateful_encounter);
+  const [hyper, setHyper] = useState<string[]>(Array.from({ length: 6 }, (_, i) => (p.hyper_train_flags?.[i] ? "1" : "0")));
+  const [contest, setContest] = useState<Record<string, string>>({
+    contest_cool: String(p.contest_cool ?? 0),
+    contest_beauty: String(p.contest_beauty ?? 0),
+    contest_cute: String(p.contest_cute ?? 0),
+    contest_smart: String(p.contest_smart ?? 0),
+    contest_tough: String(p.contest_tough ?? 0),
+    contest_sheen: String(p.contest_sheen ?? 0),
+  });
+  const [hScalar, setHScalar] = useState(String(p.height_scalar ?? 0));
+  const [wScalar, setWScalar] = useState(String(p.weight_scalar ?? 0));
+  const [scale, setScale] = useState(String(p.scale ?? 0));
+  const [dyn, setDyn] = useState<Record<string, string>>({
+    purification: p.purification == null ? "" : String(p.purification),
+    shiny_leaf: p.shiny_leaf == null ? "" : String(p.shiny_leaf),
+    poke_star_fame: p.poke_star_fame == null ? "" : String(p.poke_star_fame),
+    combat_power: p.combat_power == null ? "" : String(p.combat_power),
+    spirit: p.spirit == null ? "" : String(p.spirit),
+    mood: p.mood == null ? "" : String(p.mood),
+  });
 
   useEffect(() => {
     void getCatalogAction("natures", "zh-Hans").then(setNatures).catch(() => setLoadErr(true));
@@ -173,6 +212,21 @@ export function PkmEditDialog({
       if (Number(htLang) !== (p.handling_trainer_language ?? 0)) edits.handling_trainer_language = Number(htLang);
       if (Number(affection) !== (p.affection ?? 0)) edits.affection = Number(affection);
       if (favorite !== !!p.is_favorite) edits.is_favorite = favorite;
+      // 世代专属
+      if (fateful !== !!p.fateful_encounter) edits.fateful_encounter = fateful;
+      const curHyper = pad6((p.hyper_train_flags ?? []).map((f) => (f ? 1 : 0)));
+      const newHyper = hyper.map((v) => (v === "1" ? 1 : 0));
+      if (JSON.stringify(newHyper) !== JSON.stringify(curHyper)) edits.hyper_train_flags = hyper.map((v) => v === "1");
+      (["contest_cool", "contest_beauty", "contest_cute", "contest_smart", "contest_tough", "contest_sheen"] as const).forEach((k) => {
+        if (Number(contest[k]) !== (p[k] ?? 0)) edits[k] = Number(contest[k]);
+      });
+      if (Number(hScalar) !== (p.height_scalar ?? 0)) edits.height_scalar = Number(hScalar);
+      if (Number(wScalar) !== (p.weight_scalar ?? 0)) edits.weight_scalar = Number(wScalar);
+      if (Number(scale) !== (p.scale ?? 0)) edits.scale = Number(scale);
+      (["purification", "shiny_leaf", "poke_star_fame", "combat_power", "spirit", "mood"] as const).forEach((k) => {
+        const cur = p[k] == null ? "" : String(p[k]);
+        if (dyn[k] !== cur && dyn[k] !== "") edits[k] = Number(dyn[k]);
+      });
 
       if (Object.keys(edits).length === 0) {
         setMsg({ kind: "err", text: "没有需要保存的改动" });
@@ -211,7 +265,7 @@ export function PkmEditDialog({
             <TabsTrigger value="stats">能力值</TabsTrigger>
             <TabsTrigger value="met">相遇</TabsTrigger>
             <TabsTrigger value="ot">训练家</TabsTrigger>
-            <TabsTrigger value="gen" disabled>世代专属</TabsTrigger>
+            <TabsTrigger value="gen">世代专属</TabsTrigger>
           </TabsList>
 
           {/* ── 基本信息 ── */}
@@ -409,6 +463,110 @@ export function PkmEditDialog({
               <Label>收藏 ★</Label>
               <Switch checked={favorite} onCheckedChange={setFavorite} />
             </div>
+          </TabsContent>
+
+          {/* ── 世代专属 ── */}
+          <TabsContent value="gen" className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="flex items-center justify-between rounded-md border p-3">
+                <Label>命运邂逅（配信/神兽标记）</Label>
+                <Switch checked={fateful} onCheckedChange={setFateful} />
+              </div>
+              <div className="flex items-center justify-between rounded-md border p-3">
+                <Label>华丽大赛/缎带等高级字段</Label>
+                <span className="text-xs text-muted-foreground">见下方</span>
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-2 text-sm font-medium">极限特训（Hyper Training，须 Lv.100，Gen7+）</p>
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                {STAT_NAMES.map((name, i) => (
+                  <label key={name} className="flex items-center gap-2 rounded-md border px-2 py-1.5 text-sm">
+                    <input
+                      type="checkbox"
+                      className="size-4"
+                      checked={hyper[i] === "1"}
+                      onChange={(e) => setHyper((arr) => arr.map((v, j) => (j === i ? (e.target.checked ? "1" : "0") : v)))}
+                    />
+                    {name}
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              {[
+                ["contest_cool", "华丽大赛·帅气"],
+                ["contest_beauty", "华丽大赛·美丽"],
+                ["contest_cute", "华丽大赛·可爱"],
+                ["contest_smart", "华丽大赛·聪明"],
+                ["contest_tough", "华丽大赛·强壮"],
+                ["contest_sheen", "华丽大赛·光泽"],
+              ].map(([k, t]) => (
+                <div key={k} className="space-y-1">
+                  <Label htmlFor={`pkm-${k}`} className="text-xs">{t}</Label>
+                  <Input id={`pkm-${k}`} type="number" min={0} max={255} value={contest[k]} onChange={(e) => setContest((c) => ({ ...c, [k]: e.target.value }))} />
+                </div>
+              ))}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="space-y-1">
+                <Label htmlFor="pkm-hs">身高标量（0-255）</Label>
+                <Input id="pkm-hs" type="number" min={0} max={255} value={hScalar} onChange={(e) => setHScalar(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="pkm-ws">体重标量（0-255）</Label>
+                <Input id="pkm-ws" type="number" min={0} max={255} value={wScalar} onChange={(e) => setWScalar(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="pkm-scale">体型等级（0-3/0-4）</Label>
+                <Input id="pkm-scale" type="number" min={0} max={4} value={scale} onChange={(e) => setScale(e.target.value)} />
+              </div>
+            </div>
+
+            {(p.purification != null || p.shiny_leaf != null || p.poke_star_fame != null || p.combat_power != null || p.spirit != null || p.mood != null) && (
+              <div className="grid gap-3 sm:grid-cols-3">
+                {p.purification != null && (
+                  <div className="space-y-1">
+                    <Label htmlFor="pkm-purif">暗黑宝可梦净化</Label>
+                    <Input id="pkm-purif" type="number" value={dyn.purification} onChange={(e) => setDyn((d) => ({ ...d, purification: e.target.value }))} />
+                  </div>
+                )}
+                {p.shiny_leaf != null && (
+                  <div className="space-y-1">
+                    <Label htmlFor="pkm-leaf">闪光叶（raw）</Label>
+                    <Input id="pkm-leaf" type="number" value={dyn.shiny_leaf} onChange={(e) => setDyn((d) => ({ ...d, shiny_leaf: e.target.value }))} />
+                  </div>
+                )}
+                {p.poke_star_fame != null && (
+                  <div className="space-y-1">
+                    <Label htmlFor="pkm-fame">PokeStar Fame</Label>
+                    <Input id="pkm-fame" type="number" value={dyn.poke_star_fame} onChange={(e) => setDyn((d) => ({ ...d, poke_star_fame: e.target.value }))} />
+                  </div>
+                )}
+                {p.combat_power != null && (
+                  <div className="space-y-1">
+                    <Label htmlFor="pkm-cp">Combat Power</Label>
+                    <Input id="pkm-cp" type="number" value={dyn.combat_power} onChange={(e) => setDyn((d) => ({ ...d, combat_power: e.target.value }))} />
+                  </div>
+                )}
+                {p.spirit != null && (
+                  <div className="space-y-1">
+                    <Label htmlFor="pkm-spirit">精神（Spirit）</Label>
+                    <Input id="pkm-spirit" type="number" value={dyn.spirit} onChange={(e) => setDyn((d) => ({ ...d, spirit: e.target.value }))} />
+                  </div>
+                )}
+                {p.mood != null && (
+                  <div className="space-y-1">
+                    <Label htmlFor="pkm-mood">心情（Mood）</Label>
+                    <Input id="pkm-mood" type="number" value={dyn.mood} onChange={(e) => setDyn((d) => ({ ...d, mood: e.target.value }))} />
+                  </div>
+                )}
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">按当前宝可梦所属世代自动显示相关字段；不支持的字段自动隐藏。</p>
           </TabsContent>
 
           {/* ── 招式 ── */}
