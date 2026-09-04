@@ -1,9 +1,10 @@
 "use client";
 
 // [P4] 应用侧边栏导航（受保护区域共用；shadcn button + lucide + next-intl Link）
-import { LayoutDashboard, Database, MonitorSmartphone, Save, Settings, LogOut } from "lucide-react";
+import { LayoutDashboard, Database, MonitorSmartphone, Save, Settings } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link, usePathname } from "@/i18n/navigation";
+import { LogoutButton } from "@/components/logout-button";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
@@ -42,10 +43,7 @@ export function AppSidebar() {
         })}
       </nav>
       <div className="p-3 border-t">
-        <span className="flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground">
-          <LogOut className="size-4" />
-          {t("loginTitle")}
-        </span>
+        <LogoutButton />
       </div>
     </aside>
   );
