@@ -159,6 +159,15 @@ function BoxesPanel({ detail }: { detail: EditorDetail }) {
     [box],
   );
 
+  // [P4] 弹窗数据以渲染期最新 detail 解析（router.refresh 后立即可见保存结果，修复"保存后仍是旧值"观感）
+  const selectedPokemon = useMemo(() => {
+    if (!selected) return null;
+    const slot = selected.isParty
+      ? detail.party?.[selected.slotIndex]
+      : detail.boxes?.[selected.boxIndex]?.slots?.[selected.slotIndex];
+    return (slot?.pokemon as EditorPokemon | undefined) ?? null;
+  }, [detail, selected]);
+
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
     try {
@@ -334,9 +343,9 @@ function BoxesPanel({ detail }: { detail: EditorDetail }) {
 
       <PokemonModal
         key={selected ? `${selected.boxIndex}-${selected.slotIndex}-${selected.isParty}` : "none"}
-        open={!!selected}
+        open={!!selectedPokemon}
         onClose={() => setSelected(null)}
-        pokemon={selected?.pokemon ?? null}
+        pokemon={selectedPokemon}
         saveId={detail.id}
         boxIndex={selected?.boxIndex ?? 0}
         slotIndex={selected?.slotIndex ?? 0}

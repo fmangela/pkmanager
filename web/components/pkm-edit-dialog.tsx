@@ -649,10 +649,16 @@ export function PkmEditDialog({
               <Label htmlFor="pkm-htlang">HT 语言代号（0-9：日英法意德西韩中简中繁…）</Label>
               <Input id="pkm-htlang" type="number" min={0} max={9} value={htLang} onChange={(e) => setHtLang(e.target.value)} />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="pkm-aff">好感度（Amie 0-255）</Label>
-              <Input id="pkm-aff" type="number" min={0} max={255} value={affection} onChange={(e) => setAffection(e.target.value)} />
-            </div>
+            {p.affection != null ? (
+              <div className="space-y-2">
+                <Label htmlFor="pkm-aff">好感度（Amie 0-255）</Label>
+                <Input id="pkm-aff" type="number" min={0} max={255} value={affection} onChange={(e) => setAffection(e.target.value)} />
+              </div>
+            ) : (
+              <p className="flex items-center rounded-md border p-3 text-xs text-muted-foreground sm:col-span-2">
+                该宝可梦（当前世代/格式）无好感度存储位，不提供修改。
+              </p>
+            )}
             <div className="flex items-center justify-between rounded-md border p-3">
               <Label>收藏 ★</Label>
               <Switch checked={favorite} onCheckedChange={setFavorite} />
