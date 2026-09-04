@@ -40,6 +40,19 @@ export function BankTable({ rows }: { rows: BankListRow[] }) {
     router.refresh();
   };
 
+  const doExport = async () => {
+    if (selected.size === 0) return;
+    setBusy(true);
+    const res = await exportBankAction([...selected]);
+    setBusy(false);
+    if (res.success) {
+      const text = (res.data as { text?: string } | undefined)?.text ?? "";
+      if (text) downloadText(text, "bank-showdown.txt");
+      setSelected(new Set());
+      router.refresh();
+    }
+  };
+
   return (
     <div className="space-y-3">
       {selected.size > 0 && (
@@ -57,7 +70,7 @@ export function BankTable({ rows }: { rows: BankListRow[] }) {
             variant="outline"
             size="sm"
             disabled={busy}
-            onClick={() => run(() => exportBankAction([...selected]))}
+            onClick={doExport}
           >
             <Download className="size-4" />
             导出所选
@@ -261,4 +274,17 @@ function MoveToSaveDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+// [P4] 客户端触发文本下载（Blob + 临时链接）
+function downloadText(content: string, filename: string) {
+  const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
