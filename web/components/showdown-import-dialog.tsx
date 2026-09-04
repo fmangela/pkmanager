@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { importShowdownAction } from "@/app/actions/pokemon";
+import { getSaveDetail } from "@/app/actions/saves";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -34,8 +35,34 @@ export function ShowdownImportDialog({
     setBusy(true);
     setMessage(null);
     try {
-      const res = await importShowdownAction({ saveId, showdownText: text, boxIndex, slotIndex });
-      setMessage(res.success ? { kind: "ok", text: "导入成功" } : { kind: "err", text: res.error ?? "导入失败" });
+      // [P4] 覆盖保护：目标槽位已有宝可梦时自动改到该箱子首个空位，避免误覆盖
+      const finalBox = boxIndex;
+      let finalSlot = slotIndex;
+      let note: string | null = null;
+      try {
+        const detail = (await getSaveDetail(saveId)) as {
+          boxes?: Array<{ box_index: number; slots: Array<{ slot_index: number; is_empty: boolean }> }>;
+        };
+        const box = (detail.boxes ?? []).find((b) => b.box_index === boxIndex);
+        const targetSlot = (box?.slots ?? []).find((s) => s.slot_index === slotIndex);
+        if (box && targetSlot && !targetSlot.is_empty) {
+          const empty = box.slots.find((s) => s.is_empty);
+          if (!empty) {
+            setMessage({ kind: "err", text: "该箱子没有空位" });
+            return;
+          }
+          finalSlot = empty.slot_index;
+          note = `槽位 #${slotIndex + 1} 已有宝可梦，已自动改写入空位 #${empty.slot_index + 1}`;
+        }
+      } catch {
+        // 详情读取失败则按原槽位尝试（engine 自有校验）
+      }
+      const res = await importShowdownAction({ saveId, showdownText: text, boxIndex: finalBox, slotIndex: finalSlot });
+      setMessage(
+        res.success
+          ? { kind: "ok", text: note ? `${note}。导入成功` : "导入成功" }
+          : { kind: "err", text: res.error ?? "导入失败" },
+      );
       if (res.success) {
         setText("");
         router.refresh();
