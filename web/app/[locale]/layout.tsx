@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { NextIntlClientProvider, hasLocale } from "next-intl";
 import { getMessages, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
@@ -27,9 +28,11 @@ export default async function LocaleLayout({
   }
   setRequestLocale(locale);
   const messages = await getMessages();
+  // [P4] 外观主题偏好（设备级 cookie ui.theme，写入见 components/settings-appearance.tsx）
+  const theme = (await cookies()).get("ui.theme")?.value === "dark" ? "dark" : "";
 
   return (
-    <html lang={locale} className="h-full antialiased">
+    <html lang={locale} className={`h-full antialiased${theme === "dark" ? " dark" : ""}`} suppressHydrationWarning>
       <body className="min-h-full flex flex-col">
         <a
           href="#main-content"
