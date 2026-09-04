@@ -5,11 +5,12 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "@/i18n/navigation";
 import { evolutionsAction, validatePkmAction, evolvePkmAction, autoFixPkmAction, exportShowdownAction } from "@/app/actions/pokemon";
+import { extractFromSaveAction } from "@/app/actions/bank";
 import { getSpriteUrl } from "@/lib/sprites";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { AlertCircle, CheckCircle2, Sparkles, GitBranch, FileText, Wrench } from "lucide-react";
+import { AlertCircle, CheckCircle2, Sparkles, GitBranch, FileText, Wrench, Database } from "lucide-react";
 import type { EditorPokemon } from "./save-editor";
 
 interface EvolveOption {
@@ -120,6 +121,15 @@ export function PokemonModal({
       setShowdown(text);
     });
 
+  const doStoreToBank = () =>
+    run(async () => {
+      if (isParty) throw new Error("队伍成员请先移入箱子再存入银行");
+      const res = await extractFromSaveAction({ saveId, slots: [{ boxIndex, slotIndex }] });
+      if (!res.success) throw new Error(res.error ?? "存入银行失败");
+      const moved = (res.data as { moved?: number } | undefined)?.moved ?? 0;
+      setMessage({ kind: moved > 0 ? "ok" : "err", text: moved > 0 ? "已存入银行" : "槽位为空，未存入" });
+    });
+
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-2xl">
@@ -204,6 +214,10 @@ export function PokemonModal({
           <Button size="sm" variant="outline" disabled={busy || !pkmB64} onClick={doExport}>
             <FileText className="size-4" />
             导出
+          </Button>
+          <Button size="sm" variant="outline" disabled={busy || !pkmB64 || isParty} onClick={doStoreToBank}>
+            <Database className="size-4" />
+            存入银行
           </Button>
         </div>
 
