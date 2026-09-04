@@ -30,6 +30,7 @@ interface Pk {
   is_egg?: boolean;
   level?: number;
   held_item?: number;
+  held_item_name?: string | null;
   ball?: number;
   ball_name?: string | null;
   exp?: number;
@@ -70,6 +71,7 @@ interface Pk {
   combat_power?: number | null;
   spirit?: number | null;
   mood?: number | null;
+  markings?: number[];
   moves?: { move_id: number; move_name?: string }[];
 }
 
@@ -153,13 +155,19 @@ export function PkmEditDialog({
     spirit: p.spirit == null ? "" : String(p.spirit),
     mood: p.mood == null ? "" : String(p.mood),
   });
+  const MARK_NAMES = ["○ 圆圈", "△ 三角", "□ 方块", "♥ 爱心", "★ 星星", "◇ 菱形"];
+  const [marks, setMarks] = useState<string[]>(pad6(p.markings ?? []).map(String));
+  const [items, setItems] = useState<CatalogEntry[]>([]);
 
   useEffect(() => {
     void getCatalogAction("natures", "zh-Hans").then(setNatures).catch(() => setLoadErr(true));
     void getCatalogAction("abilities", "zh-Hans").then(setAbilities).catch(() => setLoadErr(true));
     void getCatalogAction("moves", "zh-Hans").then(setMoves).catch(() => setLoadErr(true));
     void getCatalogAction("items", "zh-Hans")
-      .then((items) => setBalls(items.filter((i) => i.id >= 1 && i.id <= 26)))
+      .then((itemRows) => {
+        setItems(itemRows);
+        setBalls(itemRows.filter((i) => i.id >= 1 && i.id <= 26));
+      })
       .catch(() => setLoadErr(true));
   }, []);
 
@@ -227,6 +235,9 @@ export function PkmEditDialog({
         const cur = p[k] == null ? "" : String(p[k]);
         if (dyn[k] !== cur && dyn[k] !== "") edits[k] = Number(dyn[k]);
       });
+      const curMarks = pad6(p.markings ?? []);
+      const newMarks = pad6(marks.map((m) => Number(m || 0)));
+      if (JSON.stringify(newMarks) !== JSON.stringify(curMarks)) edits.markings = newMarks;
 
       if (Object.keys(edits).length === 0) {
         setMsg({ kind: "err", text: "没有需要保存的改动" });
@@ -314,7 +325,7 @@ export function PkmEditDialog({
               </select>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="pkm-item">携带道具（道具 ID，0=无）</Label>
+              <Label htmlFor="pkm-item">携带道具（道具 ID，0=无；当前：{items.find((x) => String(x.id) === heldItem)?.name ?? p.held_item_name ?? "—"}）</Label>
               <Input id="pkm-item" type="number" min={0} value={heldItem} onChange={(e) => setHeldItem(e.target.value)} />
             </div>
             <div className="space-y-2">
@@ -509,6 +520,26 @@ export function PkmEditDialog({
                   <Input id={`pkm-${k}`} type="number" min={0} max={255} value={contest[k]} onChange={(e) => setContest((c) => ({ ...c, [k]: e.target.value }))} />
                 </div>
               ))}
+            </div>
+
+            <div>
+              <p className="mb-2 text-sm font-medium">外观标记（Markings：0=无 / 1=蓝 / 2=红）</p>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {MARK_NAMES.map((name, i) => (
+                  <label key={name} className="flex items-center gap-2 rounded-md border px-2 py-1.5 text-sm">
+                    <span className="flex-1">{name}</span>
+                    <select
+                      className="w-16 rounded-md border bg-background px-1 py-1 text-xs"
+                      value={marks[i] ?? "0"}
+                      onChange={(e) => setMarks((arr) => arr.map((v, j) => (j === i ? e.target.value : v)))}
+                    >
+                      <option value="0">无</option>
+                      <option value="1">蓝</option>
+                      <option value="2">红</option>
+                    </select>
+                  </label>
+                ))}
+              </div>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-3">
