@@ -8,6 +8,8 @@ import {
   importShowdownAction as importShowdownActionImpl,
   validatePkmAction as validatePkmActionImpl,
   savePkmEditsAction as savePkmEditsActionImpl,
+  encounterSearchAction as encounterSearchActionImpl,
+  applyEncounterAction as applyEncounterActionImpl,
 } from "@/lib/actions/pokemon";
 
 export async function validatePkmAction(...args: Parameters<typeof validatePkmActionImpl>) {
@@ -36,4 +38,12 @@ export async function importShowdownAction(...args: Parameters<typeof importShow
 
 export async function savePkmEditsAction(...args: Parameters<typeof savePkmEditsActionImpl>) {
   return savePkmEditsActionImpl(...args);
+}
+
+export async function encounterSearchAction(...args: Parameters<typeof encounterSearchActionImpl>) {
+  return encounterSearchActionImpl(...args);
+}
+
+export async function applyEncounterAction(...args: Parameters<typeof applyEncounterActionImpl>) {
+  return applyEncounterActionImpl(...args);
 }

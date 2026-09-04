@@ -4,7 +4,7 @@
 // 由父组件按需挂载（keyed），故表单状态用惰性初值、无 effect 回填
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { savePkmEditsAction } from "@/app/actions/pokemon";
+import { savePkmEditsAction, encounterSearchAction, applyEncounterAction } from "@/app/actions/pokemon";
 import { getCatalogAction } from "@/app/actions/catalog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -166,6 +166,25 @@ export function PkmEditDialog({
   const MARK_NAMES = ["○ 圆圈", "△ 三角", "□ 方块", "♥ 爱心", "★ 星星", "◇ 菱形"];
   const [marks, setMarks] = useState<string[]>(pad6(p.markings ?? []).map(String));
   const [items, setItems] = useState<CatalogEntry[]>([]);
+  // 合法遭遇（相遇 tab）
+  interface EncItem {
+    index: number;
+    encounter_type?: string;
+    version_name?: string;
+    location_name?: string | null;
+    level_min?: number;
+    level_max?: number;
+    shiny?: string;
+    move_names?: string[];
+    recompute_token?: string;
+    long_name?: string;
+  }
+  const [encSpecies, setEncSpecies] = useState(String(p.species ?? 0));
+  const [encMin, setEncMin] = useState("");
+  const [encMax, setEncMax] = useState("");
+  const [encItems, setEncItems] = useState<EncItem[]>([]);
+  const [encBusy, setEncBusy] = useState(false);
+  const [encInfo, setEncInfo] = useState<string | null>(null);
 
   useEffect(() => {
     void getCatalogAction("natures", "zh-Hans").then(setNatures).catch(() => setLoadErr(true));
@@ -274,6 +293,57 @@ export function PkmEditDialog({
       setMsg({ kind: "err", text: e instanceof Error ? e.message : "保存失败" });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const doEncSearch = async () => {
+    const sp = Number(encSpecies);
+    if (!sp || sp < 1 || sp > 1025) {
+      setMsg({ kind: "err", text: "请输入有效物种编号（1-1025）" });
+      return;
+    }
+    setEncBusy(true);
+    setEncInfo(null);
+    setEncItems([]);
+    try {
+      const res = await encounterSearchAction({
+        saveId,
+        species: sp,
+        levelMin: encMin ? Number(encMin) : undefined,
+        levelMax: encMax ? Number(encMax) : undefined,
+      });
+      if (!res.success) throw new Error(res.error ?? "搜索失败");
+      const d = res.data as { totalCount?: number; items?: EncItem[] };
+      setEncItems(d.items ?? []);
+      setEncInfo(d.totalCount != null ? `共找到 ${d.totalCount} 条合法遭遇` : "");
+    } catch (e) {
+      setMsg({ kind: "err", text: e instanceof Error ? e.message : "搜索失败" });
+    } finally {
+      setEncBusy(false);
+    }
+  };
+
+  const doEncApply = async (it: EncItem) => {
+    if (!pkmB64 || !it.recompute_token) return;
+    setEncBusy(true);
+    try {
+      const res = await applyEncounterAction({
+        saveId,
+        pkmB64,
+        recomputeToken: it.recompute_token,
+        boxIndex,
+        slotIndex,
+        isParty,
+      });
+      if (!res.success) throw new Error(res.error ?? "应用失败");
+      const fields = ((res.data as { appliedFields?: string[] } | null)?.appliedFields ?? []).join("、");
+      setMsg({ kind: "ok", text: `已应用遭遇约束：${fields || "完成"}` });
+      router.refresh();
+      setTimeout(onClose, 1200);
+    } catch (e) {
+      setMsg({ kind: "err", text: e instanceof Error ? e.message : "应用失败" });
+    } finally {
+      setEncBusy(false);
     }
   };
 
@@ -487,6 +557,54 @@ export function PkmEditDialog({
             <p className="text-xs text-muted-foreground sm:col-span-2">
               地点为 PKHeX 世代内位置编号；改来源游戏请填游戏版本编号（如 33=究极之日）。保持空日期=不修改。
             </p>
+
+            {/* 合法遭遇选择 */}
+            <div className="rounded-md border p-3 sm:col-span-2">
+              <p className="mb-2 text-sm font-medium">合法遭遇（可选模板直接应用到本宝可梦）</p>
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="space-y-1">
+                  <Label htmlFor="pkm-enc-sp" className="text-xs">物种编号</Label>
+                  <Input id="pkm-enc-sp" type="number" min={1} max={1025} className="w-24" value={encSpecies} onChange={(e) => setEncSpecies(e.target.value)} />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="pkm-enc-min" className="text-xs">最低等级</Label>
+                  <Input id="pkm-enc-min" type="number" min={1} className="w-20" value={encMin} onChange={(e) => setEncMin(e.target.value)} placeholder="不限" />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="pkm-enc-max" className="text-xs">最高等级</Label>
+                  <Input id="pkm-enc-max" type="number" min={1} max={100} className="w-20" value={encMax} onChange={(e) => setEncMax(e.target.value)} placeholder="不限" />
+                </div>
+                <Button size="sm" variant="outline" disabled={encBusy} onClick={() => void doEncSearch()}>
+                  搜索合法遭遇
+                </Button>
+              </div>
+              {encInfo && <p className="mt-2 text-xs text-muted-foreground">{encInfo}</p>}
+              {encItems.length > 0 && (
+                <div className="mt-2 max-h-44 space-y-1 overflow-y-auto rounded border p-1">
+                  {encItems.slice(0, 50).map((it, i) => (
+                    <div key={`${it.index ?? i}-${i}`} className="flex items-center justify-between gap-2 rounded px-2 py-1 text-xs hover:bg-accent/50">
+                      <span className="min-w-0 flex-1 truncate">
+                        {it.encounter_type} · {it.version_name ?? ""}
+                        {it.location_name ? ` · ${it.location_name}` : ""} · Lv.{it.level_min ?? "?"}–{it.level_max ?? "?"}
+                        {it.shiny && it.shiny !== "Never" ? ` · ✨${it.shiny}` : ""}
+                        {it.move_names?.length ? ` · ${it.move_names.slice(0, 2).join("/")}` : ""}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="default"
+                        disabled={encBusy}
+                        onClick={() => void doEncApply(it)}
+                      >
+                        应用
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <p className="mt-2 text-xs text-muted-foreground">
+                选择一条遭遇后点「应用」：引擎会把该遭遇的合法约束（版本/球/地点/蛋等）写到本宝可梦并写回槽位。应用会基于当前已保存数据，若有未保存改动请先「保存修改」。
+              </p>
+            </div>
           </TabsContent>
 
           {/* ── 训练家 ── */}
