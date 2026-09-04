@@ -67,7 +67,7 @@ export default async function SavesPage({ params }: { params: Promise<{ locale: 
                       {s.updatedAt.toLocaleDateString(locale)}
                     </TableCell>
                     <TableCell className="text-right">
-                      <SaveRowActions id={s.id} filename={s.filename} />
+                      <SaveRowActions id={s.id} filename={s.filename} generation={s.generation} gameVersion={s.gameVersion} />
                     </TableCell>
                   </TableRow>
                 ))}
