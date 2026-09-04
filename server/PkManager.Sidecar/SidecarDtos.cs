@@ -83,3 +83,17 @@ public class AutoFixWrapper
     public AutoFixRequest? Request { get; set; }
     public string? TrainerSaveDataBase64 { get; set; }
 }
+
+/// <summary>单只字段级编辑请求包装（SIDECAR-API §2.2 pkm/edit）</summary>
+public class PkmEditWrapper
+{
+    public string? PkmB64 { get; set; }
+    public PokemonEditRequest? Edits { get; set; }
+}
+
+/// <summary>单只字段级编辑结果：修改后的 PKM 字节 + 最新解析 DTO</summary>
+public class PkmEditResult
+{
+    public string? PkmB64 { get; set; }
+    public PokemonDto? Pokemon { get; set; }
+}

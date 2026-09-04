@@ -107,6 +107,32 @@ app.MapPost("/v1/pkm/validate", (ParseService parse, PokemonEditService edit, Pk
     }
 });
 
+// ── /v1/pkm/edit — 单只字段级编辑（纯引擎：移植老 PokemonEditService.ApplyEditsToPkm；SIDECAR-API §2.2）──
+app.MapPost("/v1/pkm/edit", (ParseService parse, PokemonEditService edit, PkmEditWrapper w) =>
+{
+    if (string.IsNullOrEmpty(w?.PkmB64))
+        return Results.BadRequest(ApiResponse<PkmEditResult>.Error(400, "pkm.missingPokemonData"));
+    if (w?.Edits == null)
+        return Results.BadRequest(ApiResponse<PkmEditResult>.Error(400, "pkm.missingEdits"));
+    try
+    {
+        var pkm = parse.RebuildPkm(w.PkmB64);
+        edit.ApplyEditsToPkm(pkm, w.Edits);
+        var newB64 = ParseService.GetPkmBase64(pkm);
+        return Results.Ok(ApiResponse<PkmEditResult>.Ok(
+            new PkmEditResult { PkmB64 = newB64, Pokemon = parse.MapToPokemonDto(pkm) },
+            "pokemon.editSuccess"));
+    }
+    catch (BusinessException ex)
+    {
+        return Results.BadRequest(ApiResponse<PkmEditResult>.Error(400, ex.MessageKey ?? "business.exception", ex.Message));
+    }
+    catch (Exception ex)
+    {
+        return Results.BadRequest(ApiResponse<PkmEditResult>.Error(400, "common.unexpectedError", ex.Message));
+    }
+});
+
 // ── /v1/pkm/legalize — 模板生成合法 PKM（含强制创建）──
 app.MapPost("/v1/pkm/legalize", (LegalizationService legalize, ParseService parse, LegalizeWrapper w) =>
 {
