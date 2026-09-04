@@ -17,6 +17,7 @@ import { GenToolsTab } from "@/components/editor-gentools";
 import { WonderCardsTab } from "@/components/editor-wondercards";
 import { PokemonModal } from "@/components/pokemon-modal";
 import { ShowdownImportDialog } from "@/components/showdown-import-dialog";
+import { SaveBackups } from "@/components/save-backups";
 import { cn } from "@/lib/utils";
 
 export interface EditorPokemon {
@@ -99,6 +100,9 @@ export function SaveEditor({ detail }: { detail: EditorDetail }) {
             <strong className="text-muted-foreground">宝可梦：</strong>
             {detail.pokemon_count ?? 0} 只
           </span>
+          <div className="ml-auto">
+            <SaveBackups saveId={detail.id} />
+          </div>
         </CardContent>
       </Card>
 
