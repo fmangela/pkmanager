@@ -10,7 +10,8 @@ import { getSpriteUrl } from "@/lib/sprites";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { AlertCircle, CheckCircle2, Sparkles, GitBranch, FileText, Wrench, Database } from "lucide-react";
+import { PkmEditDialog } from "@/components/pkm-edit-dialog";
+import { AlertCircle, CheckCircle2, Sparkles, GitBranch, FileText, Wrench, Database, Pencil } from "lucide-react";
 import type { EditorPokemon } from "./save-editor";
 
 interface EvolveOption {
@@ -46,6 +47,7 @@ export function PokemonModal({
   const [targetSpecies, setTargetSpecies] = useState<string>("");
   const [showdown, setShowdown] = useState<string | null>(null);
   const [message, setMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
 
   const pkmB64 = (pokemon as { pkm_data_base64?: string } | null)?.pkm_data_base64;
   const stats = (pokemon as { calculated_stats?: number[] } | null)?.calculated_stats;
@@ -185,6 +187,10 @@ export function PokemonModal({
 
         {/* 操作区 */}
         <div className="flex flex-wrap gap-2 border-t pt-3">
+          <Button size="sm" disabled={busy || !pkmB64} onClick={() => setEditOpen(true)}>
+            <Pencil className="size-4" />
+            编辑
+          </Button>
           <Button size="sm" variant="outline" disabled={busy || !pkmB64} onClick={doValidate}>
             <CheckCircle2 className="size-4" />
             校验合法性
@@ -246,6 +252,17 @@ export function PokemonModal({
             <Sparkles className="size-4 animate-pulse" />
             处理中...
           </p>
+        )}
+        {editOpen && pkmB64 && (
+          <PkmEditDialog
+            key={pkmB64}
+            onClose={() => setEditOpen(false)}
+            pokemon={pokemon}
+            saveId={saveId}
+            boxIndex={boxIndex}
+            slotIndex={slotIndex}
+            isParty={isParty}
+          />
         )}
       </DialogContent>
     </Dialog>

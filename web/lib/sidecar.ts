@@ -207,6 +207,17 @@ export async function showdownExport(pkmB64: string): Promise<string> {
   return r.data;
 }
 
+// ── 单只字段级编辑（/v1/pkm/edit；edits 键与 PokemonEditRequest snake_case 对应）──
+export interface PkmEditResult {
+  pkm_b64?: string;
+  pokemon?: PokemonDto;
+}
+export async function editPkm(pkmB64: string, edits: Record<string, unknown>): Promise<PkmEditResult> {
+  const r = await post<ApiResponse<PkmEditResult>>("/v1/pkm/edit", { pkm_b64: pkmB64, edits });
+  if (r.code !== 0 || !r.data?.pkm_b64) throw new Error(r.message);
+  return r.data;
+}
+
 // ── 遭遇库 ──
 export async function searchEncounters(request: Record<string, unknown>, saveDataBase64: string) {
   const r = await post<ApiResponse<unknown>>("/v1/pkm/encounters/search", { request, save_data_base64: saveDataBase64 });

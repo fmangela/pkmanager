@@ -12,7 +12,7 @@ Thumbs.db
 __pycache__/
 bin/
 build/
-data/
+/data/
 dist/
 docs/
 roms/

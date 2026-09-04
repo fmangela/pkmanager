@@ -7,6 +7,7 @@ import {
   exportShowdownAction as exportShowdownActionImpl,
   importShowdownAction as importShowdownActionImpl,
   validatePkmAction as validatePkmActionImpl,
+  savePkmEditsAction as savePkmEditsActionImpl,
 } from "@/lib/actions/pokemon";
 
 export async function validatePkmAction(...args: Parameters<typeof validatePkmActionImpl>) {
@@ -31,4 +32,8 @@ export async function autoFixPkmAction(...args: Parameters<typeof autoFixPkmActi
 
 export async function importShowdownAction(...args: Parameters<typeof importShowdownActionImpl>) {
   return importShowdownActionImpl(...args);
+}
+
+export async function savePkmEditsAction(...args: Parameters<typeof savePkmEditsActionImpl>) {
+  return savePkmEditsActionImpl(...args);
 }

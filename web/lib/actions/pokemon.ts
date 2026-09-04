@@ -6,7 +6,7 @@ import { updateTag } from "next/cache";
 import type { ActionResult } from "@/app/actions/types";
 import { requireUser, assertOwned, parse } from "@/lib/actions/guard";
 import { TAGS } from "@/lib/cache-tags";
-import { validatePkm, autoFix, evolve, showdownExport, evolutions, applySave, legalizeShowdown } from "@/lib/sidecar";
+import { validatePkm, autoFix, evolve, showdownExport, evolutions, applySave, legalizeShowdown, editPkm } from "@/lib/sidecar";
 import { getSaveFileWithBytes, updateSaveBytes } from "@/lib/data/saves";
 
 export type ActionState<T = unknown> = ActionResult<T>;
@@ -154,5 +154,40 @@ export async function importShowdownAction(input: unknown): Promise<ActionState>
   } catch (e) {
     console.error("[importShowdown]", e);
     return { success: false, error: e instanceof Error ? e.message : "导入失败" };
+  }
+}
+
+// ── 单只字段级编辑（深编辑：/v1/pkm/edit → 写回槽位）──
+const saveEditsSchema = z.object({
+  saveId: z.string().uuid(),
+  pkmB64: z.string().min(1),
+  boxIndex: z.number().int().min(0).max(31),
+  slotIndex: z.number().int().min(0).max(29),
+  isParty: z.boolean().default(false),
+  edits: z.record(z.string(), z.unknown()),
+});
+
+export async function savePkmEditsAction(input: unknown): Promise<ActionState> {
+  try {
+    const p = parse(saveEditsSchema, input);
+    const userId = await requireUser();
+    await assertOwned(userId, "save", p.saveId);
+    const save = await getSaveFileWithBytes(userId, p.saveId);
+    if (!save) return { success: false, error: "存档不存在" };
+
+    const res = (await editPkm(p.pkmB64, p.edits)) as { pkm_b64?: string; pokemon?: unknown };
+    if (!res.pkm_b64) return { success: false, error: "编辑失败（无结果字节）" };
+
+    const writeRes = await applySave(Buffer.from(save.rawSaveData).toString("base64"), save.filename, p.isParty
+      ? { type: "write_party", slot_index: p.slotIndex, pkm_b64: res.pkm_b64 }
+      : { type: "write_slot", box_index: p.boxIndex, slot_index: p.slotIndex, pkm_b64: res.pkm_b64 });
+    if (!writeRes.data_b64) return { success: false, error: "写回槽位失败" };
+    await updateSaveBytes(userId, p.saveId, new Uint8Array(Buffer.from(writeRes.data_b64, "base64")));
+    updateTag(TAGS.saves);
+    updateTag(TAGS.save(p.saveId));
+    return { success: true, data: { pkmB64: res.pkm_b64, pokemon: res.pokemon ?? null } };
+  } catch (e) {
+    console.error("[savePkmEdits]", e);
+    return { success: false, error: e instanceof Error ? e.message : "保存编辑失败" };
   }
 }
