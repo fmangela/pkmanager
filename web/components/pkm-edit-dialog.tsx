@@ -37,6 +37,22 @@ interface Pk {
   e_vs?: number[];
   base_stats?: number[];
   calculated_stats?: number[];
+  met_location?: number;
+  met_level?: number;
+  met_date?: string | null;
+  egg_location?: number;
+  egg_date?: string | null;
+  origin_game?: number;
+  origin_game_name?: string | null;
+  original_trainer_name?: string | null;
+  original_trainer_gender?: number;
+  handling_trainer_name?: string | null;
+  handling_trainer_gender?: number;
+  handling_trainer_language?: number;
+  affection?: number | null;
+  is_favorite?: boolean;
+  tid?: number;
+  sid?: number;
   moves?: { move_id: number; move_name?: string }[];
 }
 
@@ -81,6 +97,23 @@ export function PkmEditDialog({
   const [moveIds, setMoveIds] = useState<string[]>(pad4(curMoves).map(String));
   const [ivs, setIvs] = useState<string[]>(pad6(p.i_vs ?? []).map(String));
   const [evs, setEvs] = useState<string[]>(pad6(p.e_vs ?? []).map(String));
+  // 相遇信息
+  const [metLocation, setMetLocation] = useState(String(p.met_location ?? 0));
+  const [metLevel, setMetLevel] = useState(String(p.met_level ?? 0));
+  const [metDate, setMetDate] = useState(p.met_date ?? "");
+  const [eggLocation, setEggLocation] = useState(String(p.egg_location ?? 0));
+  const [eggDate, setEggDate] = useState(p.egg_date ?? "");
+  const [originGame, setOriginGame] = useState(String(p.origin_game ?? 0));
+  // 训练家
+  const [otName, setOtName] = useState(p.original_trainer_name ?? "");
+  const [otGender, setOtGender] = useState(String(p.original_trainer_gender ?? 0));
+  const [tid16, setTid16] = useState(String(p.tid ?? 0));
+  const [sid16, setSid16] = useState(String(p.sid ?? 0));
+  const [htName, setHtName] = useState(p.handling_trainer_name ?? "");
+  const [htGender, setHtGender] = useState(String(p.handling_trainer_gender ?? 0));
+  const [htLang, setHtLang] = useState(String(p.handling_trainer_language ?? 0));
+  const [affection, setAffection] = useState(String(p.affection ?? 0));
+  const [favorite, setFavorite] = useState(!!p.is_favorite);
 
   useEffect(() => {
     void getCatalogAction("natures", "zh-Hans").then(setNatures).catch(() => setLoadErr(true));
@@ -123,6 +156,23 @@ export function PkmEditDialog({
       const newEvs = evs.map((v) => Number(v || 0));
       if (JSON.stringify(newIvs) !== JSON.stringify(curIvs)) edits.i_vs = newIvs;
       if (JSON.stringify(newEvs) !== JSON.stringify(curEvs)) edits.e_vs = newEvs;
+      // 相遇信息
+      if (Number(metLocation) !== (p.met_location ?? 0)) edits.met_location = Number(metLocation);
+      if (Number(metLevel) !== (p.met_level ?? 0)) edits.met_level = Number(metLevel);
+      if (metDate !== "" && metDate !== (p.met_date ?? "")) edits.met_date = metDate;
+      if (Number(eggLocation) !== (p.egg_location ?? 0)) edits.egg_location = Number(eggLocation);
+      if (eggDate !== "" && eggDate !== (p.egg_date ?? "")) edits.egg_date = eggDate;
+      if (Number(originGame) !== (p.origin_game ?? 0)) edits.origin_game = Number(originGame);
+      // 训练家
+      if (otName !== (p.original_trainer_name ?? "")) edits.original_trainer_name = otName;
+      if (Number(otGender) !== (p.original_trainer_gender ?? 0)) edits.original_trainer_gender = Number(otGender);
+      if (tid16 !== "" && Number(tid16) !== (p.tid ?? 0)) edits.tid16 = Number(tid16);
+      if (sid16 !== "" && Number(sid16) !== (p.sid ?? 0)) edits.sid16 = Number(sid16);
+      if (htName !== (p.handling_trainer_name ?? "")) edits.handling_trainer_name = htName;
+      if (Number(htGender) !== (p.handling_trainer_gender ?? 0)) edits.handling_trainer_gender = Number(htGender);
+      if (Number(htLang) !== (p.handling_trainer_language ?? 0)) edits.handling_trainer_language = Number(htLang);
+      if (Number(affection) !== (p.affection ?? 0)) edits.affection = Number(affection);
+      if (favorite !== !!p.is_favorite) edits.is_favorite = favorite;
 
       if (Object.keys(edits).length === 0) {
         setMsg({ kind: "err", text: "没有需要保存的改动" });
@@ -159,8 +209,8 @@ export function PkmEditDialog({
             <TabsTrigger value="main">基本信息</TabsTrigger>
             <TabsTrigger value="moves">招式</TabsTrigger>
             <TabsTrigger value="stats">能力值</TabsTrigger>
-            <TabsTrigger value="met" disabled>相遇</TabsTrigger>
-            <TabsTrigger value="ot" disabled>训练家</TabsTrigger>
+            <TabsTrigger value="met">相遇</TabsTrigger>
+            <TabsTrigger value="ot">训练家</TabsTrigger>
             <TabsTrigger value="gen" disabled>世代专属</TabsTrigger>
           </TabsList>
 
@@ -276,6 +326,89 @@ export function PkmEditDialog({
             <p className="text-xs text-muted-foreground">
               个体值 0–31、努力值每项 0–252（合计建议 ≤510）；保存后实际能力会由引擎重算。
             </p>
+          </TabsContent>
+
+          {/* ── 相遇信息 ── */}
+          <TabsContent value="met" className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="pkm-ot-name">来源游戏（当前：{p.origin_game_name ?? "—"}）</Label>
+              <Input id="pkm-met-game" type="number" min={0} value={originGame} onChange={(e) => setOriginGame(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="pkm-met-loc">相遇地点 ID</Label>
+              <Input id="pkm-met-loc" type="number" min={0} value={metLocation} onChange={(e) => setMetLocation(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="pkm-met-lv">相遇等级</Label>
+              <Input id="pkm-met-lv" type="number" min={0} max={100} value={metLevel} onChange={(e) => setMetLevel(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="pkm-met-date">相遇日期</Label>
+              <Input id="pkm-met-date" type="date" value={metDate} onChange={(e) => setMetDate(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="pkm-egg-loc">蛋地点 ID（60002=诞生地）</Label>
+              <Input id="pkm-egg-loc" type="number" min={0} value={eggLocation} onChange={(e) => setEggLocation(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="pkm-egg-date">蛋日期</Label>
+              <Input id="pkm-egg-date" type="date" value={eggDate} onChange={(e) => setEggDate(e.target.value)} />
+            </div>
+            <p className="text-xs text-muted-foreground sm:col-span-2">
+              地点为 PKHeX 世代内位置编号；改来源游戏请填游戏版本编号（如 33=究极之日）。保持空日期=不修改。
+            </p>
+          </TabsContent>
+
+          {/* ── 训练家 ── */}
+          <TabsContent value="ot" className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="pkm-ot-name">初训家（OT）</Label>
+              <Input id="pkm-ot-name" value={otName} maxLength={12} onChange={(e) => setOtName(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>OT 性别</Label>
+              <div className="flex gap-2">
+                {[["0", "♂"], ["1", "♀"]].map(([v, t]) => (
+                  <Button key={v} type="button" size="sm" variant={otGender === v ? "default" : "outline"} onClick={() => setOtGender(v)} aria-pressed={otGender === v}>
+                    {t}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="pkm-tid">训练家 ID (TID)</Label>
+              <Input id="pkm-tid" type="number" min={0} max={65535} value={tid16} onChange={(e) => setTid16(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="pkm-sid">里 ID (SID)</Label>
+              <Input id="pkm-sid" type="number" min={0} max={65535} value={sid16} onChange={(e) => setSid16(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="pkm-ht">现持有人（HT，可留空=与 OT 相同）</Label>
+              <Input id="pkm-ht" value={htName} maxLength={12} onChange={(e) => setHtName(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>HT 性别</Label>
+              <div className="flex gap-2">
+                {[["0", "♂"], ["1", "♀"]].map(([v, t]) => (
+                  <Button key={v} type="button" size="sm" variant={htGender === v ? "default" : "outline"} onClick={() => setHtGender(v)} aria-pressed={htGender === v}>
+                    {t}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="pkm-htlang">HT 语言代号（0-9：日英法意德西韩中简中繁…）</Label>
+              <Input id="pkm-htlang" type="number" min={0} max={9} value={htLang} onChange={(e) => setHtLang(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="pkm-aff">好感度（Amie 0-255）</Label>
+              <Input id="pkm-aff" type="number" min={0} max={255} value={affection} onChange={(e) => setAffection(e.target.value)} />
+            </div>
+            <div className="flex items-center justify-between rounded-md border p-3">
+              <Label>收藏 ★</Label>
+              <Switch checked={favorite} onCheckedChange={setFavorite} />
+            </div>
           </TabsContent>
 
           {/* ── 招式 ── */}
